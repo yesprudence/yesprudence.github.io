@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YP Events</title>
+<meta name="application-name" content="YP Events">
+<meta name="apple-mobile-web-app-title" content="YP Events">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e5f63">
+<link rel="manifest" href="events-manifest.json">
+<link rel="icon" href="ev-192.png">
+<link rel="apple-touch-icon" href="ev-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+/* ============ SETTINGS: edit these ============ */
+const CONFIG = {
+  school: "YASEEN ENGLISH SCHOOL LORAN",
+  coordinatorPin: "786313",   // Academic Coordinator
+  staffPin: "",               // optional PIN for faculty heads & teachers ("" = no PIN)
+  start: "2027-03-01",        // first day of the programme
+  firebase: {
+    apiKey: "AIzaSyDSYD4a4j5ysEkLVO34pghktTGVxO-2NVo",
+    authDomain: "yesprudence.firebaseapp.com",
+    projectId: "yesprudence",
+    storageBucket: "yesprudence.firebasestorage.app",
+    messagingSenderId: "176220924633",
+    appId: "1:176220924633:web:36259298c80fe46c22acc8"
+  }
+};
+/* Categories, heads and classes (Coordinator can change these in Settings) */
+const DEFAULT_CATS = [
+  {id:"buds",    name:"Buds & Blooms", head:"Shakeeba Ma'am", classes:"Nursery, LKG, UKG"},
+  {id:"rainbow", name:"Rainbow",       head:"Thanveer Sir",   classes:"Class 1, Class 2, Class 3, Class 4"},
+  {id:"planet",  name:"Planet",        head:"Ashiq Sir",      classes:"Class 5, Class 6, Class 7, Class 8"}
+];
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+/* VOICE: calm school office register - quick to fill between periods
+   IDEA: the staff-room programme board: each Mon/Thu/Sat slot gets a tick when the file is in
+   PICTURE: the week board itself - day columns of category and class rows with status chips
+   COLOUR and TYPE: white, deep teal #0e5f63, coral accent #e8624a, category tints; Lexend
+   LAYOUT: one column up to 820px; sticky week/date bar; cards per day */
+:root{color-scheme:light dark;--bg:light-dark(#f2f6f6,#0d1617);--paper:light-dark(#fff,#152325);--ink:light-dark(#142425,#e6f0f0);--mute:light-dark(#5a6d6f,#93a9ab);--line:light-dark(#dde7e7,#243638);--teal:#0e5f63;--tl:light-dark(#0e5f63,#6fd0d3);--coral:#e8624a;--ok:light-dark(#1d7f4b,#56d18e);--okbg:light-dark(#e2f4ea,#173326);--no:light-dark(#b23a2a,#ff8a78);--nobg:light-dark(#fcebe8,#3a1e1a);--grey:light-dark(#eef1f1,#22302f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--teal);color:#fff;padding:18px max(4vw,16px) 14px}
+header h1{margin:0;font-size:26px;line-height:1.1;font-weight:700}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.who{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;background:rgba(255,255,255,.14);border-radius:12px;padding:8px 10px;font-size:14px}
+.who button{background:#fff;color:var(--teal);border:0;border-radius:9px;font:600 13px Lexend,system-ui,sans-serif;padding:8px 12px;min-height:36px;cursor:pointer}
+.bar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;padding:10px max(4vw,16px)}
+.bar .lbl{flex:1;text-align:center;font-weight:600}
+main{max-width:820px;margin:0 auto;padding:14px max(4vw,14px) 90px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:19px;margin:0 0 10px;line-height:1.25}
+h3{font-size:15px;margin:14px 0 6px;color:var(--mute);font-weight:600}
+.mute{color:var(--mute);font-size:14px}
+input,textarea,select{width:100%;font:16px Lexend,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid var(--tl);outline-offset:1px}
+.btn{border:0;border-radius:11px;background:var(--teal);color:#fff;font:600 15px Lexend,system-ui,sans-serif;padding:11px 18px;min-height:44px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--tl);border:1px solid var(--line)}
+.btn.small{padding:7px 12px;min-height:38px;font-size:14px}
+.btn:disabled{opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 15px;font:500 15px Lexend,system-ui,sans-serif;min-height:44px;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+label.chip{display:inline-flex;align-items:center;gap:8px}
+input[type=radio]{width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:#0e5f63;flex:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+@media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.day{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.day b{font-size:18px}
+.slot{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.slot:first-of-type{border-top:0}
+.slot .nm{flex:1}
+.slot .nm small{display:block;color:var(--mute);font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.st{font-size:13px;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.st.y{background:var(--okbg);color:var(--ok)}.st.n{background:var(--nobg);color:var(--no)}.st.h{background:var(--grey);color:var(--mute)}.st.f{background:var(--grey);color:var(--mute)}
+.big{font-size:clamp(36px,10vw,56px);font-weight:700;line-height:1;color:var(--tl)}
+.meter{height:12px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.meter i{display:block;height:100%;background:var(--ok)}
+.detail{background:var(--bg);border-radius:12px;padding:12px;margin:0 0 10px;font-size:15px}
+.detail p{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.num,th.num{text-align:right;white-space:nowrap}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:pointer}
+.pick{border:1.5px dashed var(--line);border-radius:12px;padding:12px;display:block;cursor:pointer}
+.pick input{display:none}
+.perf{display:grid;grid-template-columns:minmax(0,1fr) 84px 40px;gap:6px;margin-bottom:6px}
+.perf button{border:0;background:none;color:var(--no);font-size:20px;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#142425;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:30;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px}
+.viewer img{max-width:100%;max-height:100%;border-radius:8px}
+.demo{background:#fff4d6;color:#5a4300;font-size:13px;padding:8px max(4vw,16px)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>YP Events</h1>
+  <p id="school"></p>
+  <div class="who"><span id="whoTxt">Not signed in</span><button id="switchRole">Switch role</button></div>
+</header>
+<div id="demo" class="demo hidden">Demo mode: data stays on this phone only.</div>
+<div class="bar" id="bar"></div>
+<main id="main"></main>
+<div id="toast" class="toast hidden"></div>
+<div id="viewer" class="viewer hidden"><img alt="Photo"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso=d=>d.toLocaleDateString("en-CA");
+const D=s=>new Date(s+"T12:00:00");
+const add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)};
+const nice=s=>D(s).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+const dayName=s=>D(s).toLocaleDateString("en-IN",{weekday:"long"});
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const tm=t=>new Date(t).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+
+/* ---------- storage ---------- */
+const useFb=!!(CONFIG.firebase&&CONFIG.firebase.projectId&&window.firebase);
+let fdb=null;
+if(useFb){firebase.initializeApp(CONFIG.firebase);fdb=firebase.firestore();}else{$("#demo").classList.remove("hidden");}
+const local={data:ls.get("ev_demo",{}),subs:[],save(){ls.set("ev_demo",this.data);this.subs.forEach(f=>f())}};
+const Store={
+  async set(c,id,v){if(fdb)return fdb.collection(c).doc(id).set(v);(local.data[c]=local.data[c]||{})[id]=v;local.save()},
+  async del(c,id){if(fdb)return fdb.collection(c).doc(id).delete();if(local.data[c])delete local.data[c][id];local.save()},
+  async where(c,f,v){if(fdb){const s=await fdb.collection(c).where(f,"==",v).get();return s.docs.map(d=>({id:d.id,...d.data()}))}return Object.entries(local.data[c]||{}).map(([id,x])=>({id,...x})).filter(x=>x[f]===v)},
+  watchDoc(c,id,cb){if(fdb)return fdb.collection(c).doc(id).onSnapshot(s=>cb(s.exists?s.data():null),e=>toast("Sync error: "+e.code));const f=()=>cb((local.data[c]||{})[id]||null);local.subs.push(f);f();return()=>{local.subs=local.subs.filter(x=>x!==f)}},
+  watchRange(c,a,b,cb){if(fdb)return fdb.collection(c).where("date",">=",a).where("date","<=",b).onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),e=>toast("Sync error: "+e.code));const f=()=>cb(Object.entries(local.data[c]||{}).map(([id,x])=>({id,...x})).filter(x=>x.date>=a&&x.date<=b));local.subs.push(f);f();return()=>{local.subs=local.subs.filter(x=>x!==f)}}
+};
+
+/* ---------- schedule ---------- */
+const isAsm=s=>s>=CONFIG.start&&[1,4].includes(D(s).getDay());
+const isTH=s=>s>=CONFIG.start&&D(s).getDay()===6;
+const monday=s=>{const d=D(s);const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return iso(d)};
+const today=iso(new Date());
+const startWeek=()=>monday(today<CONFIG.start?CONFIG.start:today);
+function nextDate(from,dir,test){let d=from;for(let i=0;i<400;i++){d=add(d,dir);if(test(d))return d}return from}
+function firstDate(test){let d=today<CONFIG.start?CONFIG.start:today;if(test(d))return d;return nextDate(d,1,test)}
+
+/* ---------- state ---------- */
+const S={role:ls.get("ev_role",null),unit:ls.get("ev_unit",null),staffOk:ls.get("ev_staff",false),coordOk:false,
+  tab:null,week:startWeek(),date:null,cats:null,holidays:[],entries:[],open:null,photos:{},pend:{planner:null,event:[]},perf:null,dirty:false,started:Date.now(),seen:{}};
+$("#school").textContent=CONFIG.school;
+
+const cats=()=>{const c=S.cats&&Array.isArray(S.cats)&&S.cats.length?S.cats:DEFAULT_CATS;return c.map(x=>({...x,list:String(x.classes||"").split(",").map(s=>s.trim()).filter(Boolean)}))};
+const allClasses=()=>cats().flatMap(c=>c.list.map(n=>({id:slug(n),name:n,cat:c})));
+const catOf=id=>cats().find(c=>c.id===id);
+const classOf=id=>allClasses().find(c=>c.id===id);
+const entryId=(date,type,unit)=>`${date}_${type}_${unit}`;
+const getEntry=(date,type,unit)=>S.entries.find(e=>e.id===entryId(date,type,unit));
+const holiday=d=>S.holidays.includes(d);
+
+let unE=null,unView=null;
+function watchEntries(a,b){unE&&unE();unE=Store.watchRange("ev_entries",a,b,rows=>{
+  rows.forEach(r=>{if(S.role==="coord"&&r.updatedAt>S.started&&S.seen[r.id]!==r.updatedAt)toast(`${label(r)} uploaded`);S.seen[r.id]=r.updatedAt});
+  S.entries=rows;render()})}
+const label=e=>e.type==="asm"?`Assembly – ${(catOf(e.unit)||{}).name||e.unit}`:`Talent Hunt – ${(classOf(e.unit)||{}).name||e.unit}`;
+function rewatch(){if(S.role==="coord"||S.tab==="overview")watchEntries(S.week,add(S.week,6));else if(S.date)watchEntries(S.date,S.date)}
+
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(tt);tt=setTimeout(()=>t.classList.add("hidden"),3200)}
+
+/* ---------- image compression (stored in Firestore, no paid storage needed) ---------- */
+function compress(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const img=new Image();
+  img.onload=()=>{let max=1280,q=.72,out="";for(let i=0;i<6;i++){const r=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);out=c.toDataURL("image/jpeg",q);if(out.length<700000)break;max*=.8;q-=.08}URL.revokeObjectURL(url);res(out)};
+  img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("bad image"))};img.src=url})}
+const okImg=s=>typeof s==="string"&&s.startsWith("data:image/jpeg;base64,");
+
+/* ---------- views ---------- */
+function renderWho(){
+  const t={coord:"Academic Coordinator",head:"Faculty head",teacher:"Class teacher"}[S.role];
+  let u="";if(S.role==="head"){const c=catOf(S.unit);u=c?` · ${c.name} (${c.head})`:""}if(S.role==="teacher"){const c=classOf(S.unit);u=c?` · ${c.name}`:""}
+  $("#whoTxt").textContent=t?t+u:"Choose your role";
+}
+function renderBar(){
+  const b=$("#bar");
+  if(!S.role||!S.unit&&S.role!=="coord"||S.tab==="settings"||needPin()){b.classList.add("hidden");return}
+  b.classList.remove("hidden");
+  if(S.tab==="overview"){b.innerHTML=`<button class="btn ghost small" id="wPrev" aria-label="Previous week">‹</button><span class="lbl">Week of ${esc(D(S.week).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}))}</span><button class="btn ghost small" id="wNext" aria-label="Next week">›</button><button class="btn ghost small" id="wNow">This week</button>`}
+  else{b.innerHTML=`<button class="btn ghost small" id="dPrev" aria-label="Previous">‹</button><span class="lbl">${esc(nice(S.date))}</span><button class="btn ghost small" id="dNext" aria-label="Next">›</button>`}
+}
+const needPin=()=>S.role==="coord"?!S.coordOk:(S.role&&CONFIG.staffPin&&!S.staffOk);
+function renderPick(){
+  if(!S.role)return`<div class="card"><h2>Who are you?</h2><p class="mute">This phone will remember your choice.</p><div class="chips">
+    <button class="chip" data-role="head">Faculty head</button><button class="chip" data-role="teacher">Class teacher</button><button class="chip" data-role="coord">Academic Coordinator</button></div></div>`;
+  if(needPin())return`<div class="card"><h2>${S.role==="coord"?"Coordinator PIN":"Staff PIN"}</h2><form id="pinF" class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" style="flex:1"><button class="btn">Open</button></form></div>`;
+  if(S.role!=="coord"&&S.unit)return"";
+  if(S.role==="head")return`<div class="card"><h2>Your category</h2><div class="chips">${cats().map(c=>`<button class="chip" data-unit="${esc(c.id)}">${esc(c.name)} – ${esc(c.head)}</button>`).join("")}</div></div>`;
+  if(S.role==="teacher")return`<div class="card"><h2>Your class</h2>${cats().map(c=>`<h3>${esc(c.name)}</h3><div class="chips">${c.list.map(n=>`<button class="chip" data-unit="${esc(slug(n))}">${esc(n)}</button>`).join("")}</div>`).join("")}</div>`;
+  return"";
+}
+function tabsHtml(){
+  const t=S.role==="coord"?[["overview","Week overview"],["settings","Settings"]]:[["upload","Upload"],["overview","Week overview"]];
+  return`<div class="tabs">${t.map(([k,n])=>`<button class="chip ${S.tab===k?"on":""}" data-tab="${k}">${n}</button>`).join("")}</div>`;
+}
+function slotRow(date,type,unit,title,sub){
+  const e=getEntry(date,type,unit);const id=entryId(date,type,unit);
+  let st;if(holiday(date))st=`<span class="st h">Holiday</span>`;else if(e&&e.status==="notheld")st=`<span class="st h">Not held</span>`;else if(e)st=`<span class="st y">Uploaded</span>`;else if(date>today)st=`<span class="st f">Upcoming</span>`;else st=`<span class="st n">Pending</span>`;
+  const extra=e&&e.status!=="notheld"?`${e.photos&&e.photos.planner?"📋":""}${e.photos&&e.photos.event?" 📷"+e.photos.event:""}${e.performers&&e.performers.length?" · "+e.performers.length+" marks":""}`:"";
+  return`<div class="slot" data-open="${esc(id)}"><span class="nm">${esc(title)}<small>${esc(sub)}${extra?" · "+esc(extra):""}</small></span>${st}</div>${S.open===id&&e?detail(e):""}`;
+}
+function renderOverview(){
+  const days=[0,3,5].map(n=>add(S.week,n));let total=0,done=0;
+  const cards=days.map(d=>{
+    if(d<CONFIG.start)return`<div class="card"><div class="day"><b>${esc(dayName(d))}</b><span class="mute">${esc(nice(d))}</span></div><p class="mute">Programme starts on ${esc(nice(CONFIG.start))}.</p></div>`;
+    const asm=isAsm(d);const rows=asm?cats().map(c=>({type:"asm",unit:c.id,t:c.name,s:c.head})):allClasses().map(c=>({type:"th",unit:c.id,t:c.name,s:c.cat.name}));
+    if(!holiday(d))rows.forEach(r=>{if(d<=today){total++;if(getEntry(d,r.type,r.unit))done++}});
+    return`<div class="card"><div class="day"><b>${esc(dayName(d))} · ${asm?"Assembly":"Talent Hunt"}</b><span class="mute">${esc(nice(d))}</span></div>${rows.map(r=>slotRow(d,r.type,r.unit,r.t,r.s)).join("")}</div>`}).join("");
+  const head=total?`<div class="card"><span class="mute">Uploaded so far this week</span><div class="row" style="align-items:flex-end;margin-top:4px"><span class="big">${done}<span style="font-size:.5em;color:var(--mute)"> / ${total}</span></span></div><div class="meter"><i style="width:${Math.round(done/total*100)}%"></i></div></div>`:"";
+  return head+cards;
+}
+function detail(e){
+  const ph=S.photos[e.id];
+  const imgs=ph?ph.filter(p=>okImg(p.data)).sort((a,b)=>a.kind<b.kind?1:-1).map(p=>`<img src="${p.data}" alt="${esc(p.kind)}" data-view="1">`).join(""):`<span class="mute">Loading photos…</span>`;
+  const perf=(e.performers||[]).filter(p=>p.name);
+  return`<div class="detail">${e.status==="notheld"?`<p><b>Not held</b>${e.notes?" – "+esc(e.notes):""}</p>`:`
+    ${e.topic?`<p><b>Topic:</b> ${esc(e.topic)}</p>`:""}${e.notes?`<p><b>Notes:</b> ${esc(e.notes)}</p>`:""}
+    ${perf.length?`<table><thead><tr><th>Performer</th><th class="num">Marks${e.maxMarks?" / "+esc(e.maxMarks):""}</th></tr></thead><tbody>${perf.map(p=>`<tr><td>${esc(p.name)}</td><td class="num">${esc(p.marks)}</td></tr>`).join("")}</tbody></table>`:""}
+    <div class="thumbs">${e.photos&&(e.photos.planner||e.photos.event)?imgs:`<span class="mute">No photos</span>`}</div>
+    ${perf.length?`<button class="btn ghost small" data-copy="${esc(e.id)}" style="margin-top:8px">Copy marks</button>`:""}`}
+    <p class="mute">Updated ${esc(tm(e.updatedAt))}${e.by?" by "+esc(e.by):""}</p></div>`;
+}
+function renderUpload(){
+  const type=S.role==="head"?"asm":"th";const d=S.date;
+  const unitName=type==="asm"?(catOf(S.unit)||{}).name:(classOf(S.unit)||{}).name;
+  if(holiday(d))return`<div class="card"><h2>${esc(nice(d))}</h2><p class="mute">Marked as a holiday by the coordinator. Nothing to upload.</p></div>`;
+  const e=getEntry(d,type,S.unit)||{};
+  if(!S.perf)S.perf=(e.performers&&e.performers.length?e.performers:[{name:"",marks:""}]).map(p=>({...p}));
+  const v=S._form||{topic:e.topic,notes:e.notes,max:e.maxMarks||10,status:e.status||"held"};
+  const nh=v.status==="notheld";
+  return`<form id="upF"><div class="card"><h2>${type==="asm"?"Assembly":"Talent Hunt"} · ${esc(unitName)}</h2>
+    <p class="mute">${esc(nice(d))}${e.updatedAt?" · last saved "+esc(tm(e.updatedAt)):" · not uploaded yet"}</p>
+    <div class="chips" style="margin:6px 0 10px"><label class="chip"><input type="radio" name="status" value="held" ${nh?"":"checked"}> Held</label><label class="chip"><input type="radio" name="status" value="notheld" ${nh?"checked":""}> Not held</label></div>
+    <label class="mute">Topic / theme<input name="topic" value="${esc(v.topic)}" placeholder="${type==="asm"?"e.g. Cleanliness week":"e.g. Storytelling"}"></label>
+    <label class="mute" style="display:block;margin-top:8px">Notes (or reason if not held)<textarea name="notes">${esc(v.notes)}</textarea></label></div>
+  <div class="card"><h2>Photos</h2>
+    <label class="pick"><input type="file" accept="image/*" name="planner"><b>📋 Planner photo</b><br><span class="mute">${S.pend.planner?"New planner photo selected":e.photos&&e.photos.planner?"Uploaded – tap to replace":"Tap to take or choose a photo"}</span></label>
+    ${S.pend.planner?`<div class="thumbs"><img src="${S.pend.planner}" alt="Planner"></div>`:""}
+    <label class="pick" style="margin-top:10px"><input type="file" accept="image/*" name="event" multiple><b>📷 Programme photos (up to 3)</b><br><span class="mute">${S.pend.event.length?S.pend.event.length+" new photo(s) selected":e.photos&&e.photos.event?e.photos.event+" uploaded – tap to replace":"Tap to take or choose photos"}</span></label>
+    ${S.pend.event.length?`<div class="thumbs">${S.pend.event.map(p=>`<img src="${p}" alt="Programme">`).join("")}</div>`:""}</div>
+  <div class="card"><h2>Performers and marks</h2>
+    <label class="mute">Maximum marks<input name="max" type="number" min="0" inputmode="numeric" value="${esc(v.max)}" style="max-width:140px"></label>
+    <div style="margin-top:10px">${S.perf.map((p,i)=>`<div class="perf"><input name="pn${i}" placeholder="Student name" value="${esc(p.name)}"><input name="pm${i}" type="number" step="0.5" min="0" inputmode="decimal" placeholder="Marks" value="${esc(p.marks)}"><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("")}</div>
+    <button type="button" class="btn ghost small" id="addPerf">+ Add student</button></div>
+  <button class="btn" style="width:100%" type="submit" id="saveBtn">${e.updatedAt?"Update":"Upload"}</button></form>`;
+}
+function renderSettings(){
+  return`<form id="setF"><div class="card"><h2>Categories, heads and classes</h2>${cats().map((c,i)=>`<div style="margin-bottom:14px"><b>${esc(c.name)}</b>
+    <div class="grid2" style="margin-top:6px"><label class="mute">Faculty head<input name="h${i}" value="${esc(c.head)}"></label><label class="mute">Classes (comma separated)<input name="c${i}" value="${esc(c.classes)}"></label></div></div>`).join("")}</div>
+  <div class="card"><h2>Holidays</h2><p class="mute">Programmes on these dates are skipped.</p>
+    <div class="row"><input type="date" id="hol" style="flex:1"><button type="button" class="btn small" id="addHol">Add</button></div>
+    <div class="chips" style="margin-top:10px">${S.holidays.slice().sort().map(h=>`<button type="button" class="chip" data-delhol="${esc(h)}">${esc(nice(h))} ×</button>`).join("")||`<span class="mute">None yet</span>`}</div></div>
+  <button class="btn" type="submit">Save settings</button></form>`;
+}
+function render(force){
+  if(force===true)S.dirty=false;
+  renderWho();renderBar();
+  if(S.dirty)return;
+  let h=renderPick();
+  if(!h){h=tabsHtml();try{h+=S.tab==="overview"?renderOverview():S.tab==="settings"?renderSettings():renderUpload()}catch(err){console.error(err);h+=`<div class="card"><h2>Something went wrong</h2><p class="mute">Please reload the page.</p></div>`}}
+  $("#main").innerHTML=h;
+}
+function enter(){
+  if(!S.role||needPin()||(S.role!=="coord"&&!S.unit)){render(true);return}
+  if(!S.tab)S.tab=S.role==="coord"?"overview":"upload";
+  if(S.role!=="coord"&&!S.date)S.date=firstDate(S.role==="head"?isAsm:isTH);
+  rewatch();render(true);
+}
+async function loadPhotos(id){if(S.photos[id])return;S.photos[id]=null;try{S.photos[id]=await Store.where("ev_photos","entry",id)}catch(e){S.photos[id]=[]}render(true)}
+
+/* ---------- events ---------- */
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button,[data-open],img[data-view]");if(!b)return;
+  if(b.matches("img[data-view]")){const v=$("#viewer");v.querySelector("img").src=b.src;v.classList.remove("hidden");return}
+  const d=b.dataset;
+  if(d.role){S.role=d.role;ls.set("ev_role",S.role);S.unit=null;ls.set("ev_unit",null);S.tab=null;S.date=null;enter()}
+  else if(d.unit){S.unit=d.unit;ls.set("ev_unit",S.unit);enter()}
+  else if(b.id==="switchRole"){S.role=null;S.unit=null;S.tab=null;S.date=null;S.coordOk=false;ls.set("ev_role",null);ls.set("ev_unit",null);unE&&unE();render(true)}
+  else if(d.tab){S.tab=d.tab;S.open=null;S.perf=null;S._form=null;S.pend={planner:null,event:[]};rewatch();render(true)}
+  else if(d.open){S.open=S.open===d.open?null:d.open;render(true);if(S.open)loadPhotos(S.open)}
+  else if(b.id==="wPrev"){S.week=add(S.week,-7);S.open=null;rewatch();render(true)}
+  else if(b.id==="wNext"){S.week=add(S.week,7);S.open=null;rewatch();render(true)}
+  else if(b.id==="wNow"){S.week=startWeek();rewatch();render(true)}
+  else if(b.id==="dPrev"||b.id==="dNext"){const t=S.role==="head"?isAsm:isTH;const nd=nextDate(S.date,b.id==="dPrev"?-1:1,t);if(nd<CONFIG.start)return;S.date=nd;S.perf=null;S._form=null;S.pend={planner:null,event:[]};rewatch();render(true)}
+  else if(b.id==="addPerf"){syncPerf();S.perf.push({name:"",marks:""});S.dirty=false;render();S.dirty=true}
+  else if(d.rm){syncPerf();S.perf.splice(+d.rm,1);if(!S.perf.length)S.perf.push({name:"",marks:""});S.dirty=false;render();S.dirty=true}
+  else if(d.copy){const en=S.entries.find(x=>x.id===d.copy);if(!en)return;const txt=`${label(en)} – ${nice(en.date)}\n`+(en.performers||[]).filter(p=>p.name).map((p,i)=>`${i+1}. ${p.name}: ${p.marks}${en.maxMarks?"/"+en.maxMarks:""}`).join("\n");try{await navigator.clipboard.writeText(txt);toast("Marks copied")}catch(err){toast("Could not copy")}}
+  else if(b.id==="addHol"){const v=$("#hol").value;if(v&&!S.holidays.includes(v)){await Store.set("ev_config","holidays",{dates:[...S.holidays,v]});toast("Holiday added")}}
+  else if(d.delhol){await Store.set("ev_config","holidays",{dates:S.holidays.filter(h=>h!==d.delhol)});toast("Holiday removed")}
+});
+$("#viewer").onclick=()=>$("#viewer").classList.add("hidden");
+function syncPerf(){const f=$("#upF");if(!f||!S.perf)return;const fd=new FormData(f);S.perf=S.perf.map((p,i)=>({name:(fd.get("pn"+i)||"").trim(),marks:fd.get("pm"+i)??""}));S._form={topic:fd.get("topic"),notes:fd.get("notes"),max:fd.get("max"),status:fd.get("status")}}
+document.addEventListener("input",e=>{if(e.target.closest("form")&&e.target.id!=="pin"&&e.target.id!=="hol")S.dirty=true});
+document.addEventListener("change",async e=>{
+  const t=e.target;if(t.closest("form"))S.dirty=true;
+  if(t.type==="file"&&t.files&&t.files.length){
+    try{toast("Preparing photo…");
+      if(t.name==="planner")S.pend.planner=await compress(t.files[0]);
+      else S.pend.event=await Promise.all([...t.files].slice(0,3).map(compress));
+      syncPerf();S.dirty=false;render();S.dirty=true;
+      toast("Photo ready – press Upload to save")}catch(err){toast("Could not read that photo")}
+  }
+});
+document.addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==="pinF"){const ok=S.role==="coord"?CONFIG.coordinatorPin:CONFIG.staffPin;if($("#pin").value===String(ok)){if(S.role==="coord")S.coordOk=true;else{S.staffOk=true;ls.set("ev_staff",true)}enter()}else toast("Wrong PIN");return}
+  if(f.id==="upF"){
+    syncPerf();const type=S.role==="head"?"asm":"th";const id=entryId(S.date,type,S.unit);const old=getEntry(S.date,type,S.unit)||{};
+    const btn=$("#saveBtn");btn.disabled=true;btn.textContent="Saving…";
+    try{
+      const photos={planner:old.photos?old.photos.planner||0:0,event:old.photos?old.photos.event||0:0};
+      if(S.pend.planner){await Store.set("ev_photos",id+"_planner_0",{entry:id,kind:"planner",date:S.date,data:S.pend.planner});photos.planner=1}
+      if(S.pend.event.length){for(let i=0;i<S.pend.event.length;i++)await Store.set("ev_photos",id+"_event_"+i,{entry:id,kind:"event",date:S.date,data:S.pend.event[i]});for(let i=S.pend.event.length;i<(old.photos?old.photos.event||0:0);i++)await Store.del("ev_photos",id+"_event_"+i);photos.event=S.pend.event.length}
+      const fm=S._form||{};const by=S.role==="head"?(catOf(S.unit)||{}).head:"Class teacher – "+((classOf(S.unit)||{}).name||"");
+      await Store.set("ev_entries",id,{date:S.date,type,unit:S.unit,status:fm.status||"held",topic:(fm.topic||"").trim(),notes:(fm.notes||"").trim(),maxMarks:Number(fm.max)||0,
+        performers:S.perf.filter(p=>p.name).map(p=>({name:p.name,marks:p.marks===""?"":Number(p.marks)})),photos,by,updatedAt:Date.now()});
+      delete S.photos[id];S.pend={planner:null,event:[]};S.perf=null;S._form=null;toast("Uploaded. Thank you!");
+    }catch(err){console.error(err);toast(err&&err.code==="quota-exceeded"?"Storage full – tell the coordinator":"Could not save – check internet and try again")}
+    render(true);return}
+  if(f.id==="setF"){const fd=new FormData(f);const c=cats().map((x,i)=>({id:x.id,name:x.name,head:(fd.get("h"+i)||x.head).trim(),classes:(fd.get("c"+i)||x.classes).trim()}));
+    try{await Store.set("ev_config","cats",{list:c});toast("Settings saved")}catch(err){toast("Could not save")}render(true)}
+});
+Store.watchDoc("ev_config","cats",v=>{S.cats=v&&v.list;render()});
+Store.watchDoc("ev_config","holidays",v=>{S.holidays=v&&Array.isArray(v.dates)?v.dates:[];render()});
+enter();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
