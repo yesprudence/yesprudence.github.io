@@ -155,7 +155,7 @@ function firstDate(test){let d=today<CONFIG.start?CONFIG.start:today;if(test(d))
 
 /* ---------- state ---------- */
 const S={role:ls.get("ev_role",null),unit:ls.get("ev_unit",null),staffOk:ls.get("ev_staff",false),coordOk:false,
-  tab:null,week:startWeek(),date:null,cats:null,holidays:[],entries:[],open:null,photos:{},pend:{planner:null,event:[]},perf:null,dirty:false,started:Date.now(),seen:{}};
+  tab:null,week:startWeek(),date:null,cats:null,holidays:[],entries:[],open:null,photos:{},pend:{planner:null,event:[]},perf:null,dirty:false,started:Date.now(),seen:{},roster:{},year:[],stuCls:null,stuMonth:null,stuOpen:null,imp:null,edCls:null};
 $("#school").textContent=CONFIG.school;
 
 const cats=()=>{const c=S.cats&&Array.isArray(S.cats)&&S.cats.length?S.cats:DEFAULT_CATS;return c.map(x=>({...x,list:String(x.classes||"").split(",").map(s=>s.trim()).filter(Boolean)}))};
@@ -165,13 +165,18 @@ const classOf=id=>allClasses().find(c=>c.id===id);
 const entryId=(date,type,unit)=>`${date}_${type}_${unit}`;
 const getEntry=(date,type,unit)=>S.entries.find(e=>e.id===entryId(date,type,unit));
 const holiday=d=>S.holidays.includes(d);
+const yearEnd=()=>add(CONFIG.start,364);
+const rosterOf=cls=>Array.isArray(S.roster[cls])?S.roster[cls]:[];
+const titleCase=n=>String(n).toLowerCase().replace(/\s+/g," ").trim().replace(/(^|[\s(.'-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+const pkey=(cls,name)=>cls+"|"+name;
+function perfClasses(type,unit){if(type==="th")return[unit];const c=catOf(unit);return c?c.list.map(slug):[]}
 
 let unE=null,unView=null;
 function watchEntries(a,b){unE&&unE();unE=Store.watchRange("ev_entries",a,b,rows=>{
   rows.forEach(r=>{if(S.role==="coord"&&r.updatedAt>S.started&&S.seen[r.id]!==r.updatedAt)toast(`${label(r)} uploaded`);S.seen[r.id]=r.updatedAt});
   S.entries=rows;render()})}
 const label=e=>e.type==="asm"?`Assembly – ${(catOf(e.unit)||{}).name||e.unit}`:`Talent Hunt – ${(classOf(e.unit)||{}).name||e.unit}`;
-function rewatch(){if(S.role==="coord"||S.tab==="overview")watchEntries(S.week,add(S.week,6));else if(S.date)watchEntries(S.date,S.date)}
+function rewatch(){if(S.tab==="students"){watchEntries(CONFIG.start,yearEnd());return}if(S.role==="coord"||S.tab==="overview")watchEntries(S.week,add(S.week,6));else if(S.date)watchEntries(S.date,S.date)}
 
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(tt);tt=setTimeout(()=>t.classList.add("hidden"),3200)}
 
@@ -189,7 +194,7 @@ function renderWho(){
 }
 function renderBar(){
   const b=$("#bar");
-  if(!S.role||!S.unit&&S.role!=="coord"||S.tab==="settings"||needPin()){b.classList.add("hidden");return}
+  if(!S.role||!S.unit&&S.role!=="coord"||S.tab==="settings"||S.tab==="students"||needPin()){b.classList.add("hidden");return}
   b.classList.remove("hidden");
   if(S.tab==="overview"){b.innerHTML=`<button class="btn ghost small" id="wPrev" aria-label="Previous week">‹</button><span class="lbl">Week of ${esc(D(S.week).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}))}</span><button class="btn ghost small" id="wNext" aria-label="Next week">›</button><button class="btn ghost small" id="wNow">This week</button>`}
   else{b.innerHTML=`<button class="btn ghost small" id="dPrev" aria-label="Previous">‹</button><span class="lbl">${esc(nice(S.date))}</span><button class="btn ghost small" id="dNext" aria-label="Next">›</button>`}
@@ -205,7 +210,7 @@ function renderPick(){
   return"";
 }
 function tabsHtml(){
-  const t=S.role==="coord"?[["overview","Week overview"],["settings","Settings"]]:[["upload","Upload"],["overview","Week overview"]];
+  const t=S.role==="coord"?[["overview","Week overview"],["students","Student records"],["settings","Settings"]]:[["upload","Upload"],["overview","Week overview"],["students","Student records"]];
   return`<div class="tabs">${t.map(([k,n])=>`<button class="chip ${S.tab===k?"on":""}" data-tab="${k}">${n}</button>`).join("")}</div>`;
 }
 function slotRow(date,type,unit,title,sub){
@@ -230,7 +235,7 @@ function detail(e){
   const perf=(e.performers||[]).filter(p=>p.name);
   return`<div class="detail">${e.status==="notheld"?`<p><b>Not held</b>${e.notes?" – "+esc(e.notes):""}</p>`:`
     ${e.topic?`<p><b>Topic:</b> ${esc(e.topic)}</p>`:""}${e.notes?`<p><b>Notes:</b> ${esc(e.notes)}</p>`:""}
-    ${perf.length?`<table><thead><tr><th>Performer</th><th class="num">Marks${e.maxMarks?" / "+esc(e.maxMarks):""}</th></tr></thead><tbody>${perf.map(p=>`<tr><td>${esc(p.name)}</td><td class="num">${esc(p.marks)}</td></tr>`).join("")}</tbody></table>`:""}
+    ${perf.length?`<table><thead><tr><th>Performer</th><th class="num">Marks${e.maxMarks?" / "+esc(e.maxMarks):""}</th></tr></thead><tbody>${perf.map(p=>`<tr><td>${esc(p.name)}${e.type==="asm"&&p.cls?` <span class="mute">(${esc((classOf(p.cls)||{}).name||"")})</span>`:""}</td><td class="num">${esc(p.marks)}</td></tr>`).join("")}</tbody></table>`:""}
     <div class="thumbs">${e.photos&&(e.photos.planner||e.photos.event)?imgs:`<span class="mute">No photos</span>`}</div>
     ${perf.length?`<button class="btn ghost small" data-copy="${esc(e.id)}" style="margin-top:8px">Copy marks</button>`:""}`}
     <p class="mute">Updated ${esc(tm(e.updatedAt))}${e.by?" by "+esc(e.by):""}</p></div>`;
@@ -255,9 +260,34 @@ function renderUpload(){
     ${S.pend.event.length?`<div class="thumbs">${S.pend.event.map(p=>`<img src="${p}" alt="Programme">`).join("")}</div>`:""}</div>
   <div class="card"><h2>Performers and marks</h2>
     <label class="mute">Maximum marks<input name="max" type="number" min="0" inputmode="numeric" value="${esc(v.max)}" style="max-width:140px"></label>
-    <div style="margin-top:10px">${S.perf.map((p,i)=>`<div class="perf"><input name="pn${i}" placeholder="Student name" value="${esc(p.name)}"><input name="pm${i}" type="number" step="0.5" min="0" inputmode="decimal" placeholder="Marks" value="${esc(p.marks)}"><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("")}</div>
+    <div style="margin-top:10px">${S.perf.map((p,i)=>{const cl=perfClasses(type,S.unit).filter(c=>rosterOf(c).length);
+      const k=p.name?(p.cls?pkey(p.cls,p.name):"__other"):"";const inList=cl.some(c=>c===p.cls&&rosterOf(c).includes(p.name));
+      const sel=cl.length?`<select name="ps${i}" data-ps="${i}"><option value="">Choose student…</option>${cl.map(c=>`<optgroup label="${esc((classOf(c)||{}).name||c)}">${rosterOf(c).map(n=>`<option value="${esc(pkey(c,n))}" ${inList&&k===pkey(c,n)?"selected":""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}<option value="__other" ${p.name&&!inList?"selected":""}>Other (type name)</option></select>`:"";
+      const showTxt=!cl.length||(p.name&&!inList);
+      return`<div class="perf"><div>${sel}<input name="pn${i}" placeholder="Student name" value="${esc(inList?"":p.name)}" style="${showTxt?"":"display:none;"}${cl.length?"margin-top:6px":""}"></div><input name="pm${i}" type="number" step="0.5" min="0" inputmode="decimal" placeholder="Marks" value="${esc(p.marks)}"><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`}).join("")}</div>
+    ${perfClasses(type,S.unit).some(c=>rosterOf(c).length)?"":`<p class="mute">Student list not added yet – type names. The coordinator can import the list in Settings.</p>`}
     <button type="button" class="btn ghost small" id="addPerf">+ Add student</button></div>
   <button class="btn" style="width:100%" type="submit" id="saveBtn">${e.updatedAt?"Update":"Upload"}</button></form>`;
+}
+function months(){const out=[];const d=D(CONFIG.start);d.setDate(1);for(let i=0;i<12;i++){out.push(iso(d).slice(0,7));d.setMonth(d.getMonth()+1)}return out}
+const monthName=m=>D(m+"-01").toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+function records(){const r={};for(const e of S.entries){if(e.status==="notheld")continue;for(const p of e.performers||[]){if(!p.name)continue;const cls=p.cls||(e.type==="th"?e.unit:"");const k=pkey(cls,p.name);(r[k]=r[k]||[]).push({date:e.date,type:e.type,unit:e.unit,topic:e.topic,marks:p.marks,max:e.maxMarks})}}return r}
+function renderStudents(){
+  const all=allClasses();if(!S.stuCls)S.stuCls=S.role==="teacher"?S.unit:(all[0]||{}).id;
+  const ms=months();if(!S.stuMonth){const cur=today.slice(0,7);S.stuMonth=ms.includes(cur)?cur:ms[0]}
+  const rec=records();const names=rosterOf(S.stuCls).slice();
+  Object.keys(rec).forEach(k=>{const j=k.indexOf("|");if(k.slice(0,j)===S.stuCls&&!names.includes(k.slice(j+1)))names.push(k.slice(j+1))});
+  names.sort((a,b)=>a.localeCompare(b));
+  const rows=names.map(n=>{const list=(rec[pkey(S.stuCls,n)]||[]).sort((a,b)=>a.date<b.date?1:-1);const m=list.filter(x=>x.date.startsWith(S.stuMonth));
+    return{n,list,mth:m.filter(x=>x.type==="th").length,mas:m.filter(x=>x.type==="asm").length,yr:list.length}});
+  const none=rows.filter(r=>!r.mth&&!r.mas).length;
+  return`<div class="card"><h2>Student records</h2><p class="mute">Talent Hunt and Assembly participation from the uploaded marks.</p>
+    <label class="mute">Class<select id="stuCls">${cats().map(c=>`<optgroup label="${esc(c.name)}">${c.list.map(n=>`<option value="${esc(slug(n))}" ${slug(n)===S.stuCls?"selected":""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    <label class="mute" style="display:block;margin-top:8px">Month<select id="stuMonth">${ms.map(m=>`<option value="${m}" ${m===S.stuMonth?"selected":""}>${esc(monthName(m))}</option>`).join("")}</select></label></div>
+  <div class="card">${names.length?`<p class="mute" style="margin-top:0">${rows.length} students · ${none} with no programme in ${esc(monthName(S.stuMonth))}</p>
+    <table><thead><tr><th>Student</th><th class="num">Talent<br>month</th><th class="num">Assembly<br>month</th><th class="num">Year</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr data-stu="${esc(r.n)}" style="cursor:pointer"><td>${esc(r.n)}</td><td class="num">${r.mth||`<span style="color:var(--no)">0</span>`}</td><td class="num">${r.mas||`<span style="color:var(--no)">0</span>`}</td><td class="num"><b>${r.yr}</b></td></tr>${S.stuOpen===r.n?`<tr><td colspan="4"><div class="detail">${r.list.length?r.list.map(x=>`<p>${esc(nice(x.date))} · <b>${x.type==="th"?"Talent Hunt":"Assembly"}</b>${x.topic?" – "+esc(x.topic):""}${x.marks!==""&&x.marks!=null?` · ${esc(x.marks)}${x.max?"/"+esc(x.max):""} marks`:""}</p>`).join(""):`<p class="mute">No programmes yet this year.</p>`}
+      <button class="btn ghost small" data-report="${esc(r.n)}" style="margin-top:6px">Copy report for parent</button></div></td></tr>`:""}`).join("")}</tbody></table>`:`<p class="mute">No student list for this class yet.${S.role==="coord"?" Import it in Settings.":""}</p>`}</div>`;
 }
 function renderSettings(){
   return`<form id="setF"><div class="card"><h2>Categories, heads and classes</h2>${cats().map((c,i)=>`<div style="margin-bottom:14px"><b>${esc(c.name)}</b>
@@ -265,17 +295,24 @@ function renderSettings(){
   <div class="card"><h2>Holidays</h2><p class="mute">Programmes on these dates are skipped.</p>
     <div class="row"><input type="date" id="hol" style="flex:1"><button type="button" class="btn small" id="addHol">Add</button></div>
     <div class="chips" style="margin-top:10px">${S.holidays.slice().sort().map(h=>`<button type="button" class="chip" data-delhol="${esc(h)}">${esc(nice(h))} ×</button>`).join("")||`<span class="mute">None yet</span>`}</div></div>
-  <button class="btn" type="submit">Save settings</button></form>`;
+  <button class="btn" type="submit">Save settings</button></form>
+  <div class="card" style="margin-top:14px"><h2>Student list</h2>
+    <p class="mute">${Object.values(S.roster).reduce((a,v)=>a+(Array.isArray(v)?v.length:0),0)} students saved. Import the class-wise Excel file: only the student names are read and saved. Fees and phone numbers stay on this phone.</p>
+    <label class="pick"><input type="file" id="impFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><b>📄 Choose Excel file</b><br><span class="mute">One sheet per class (1ST, 2ND… LKG, UKG, NURSERY), names in the first column</span></label>
+    ${S.imp?`<div class="detail" style="margin-top:10px"><b>Found:</b> ${Object.entries(S.imp).map(([k,v])=>`${esc((classOf(k)||{}).name||k)} ${v.length}`).join(" · ")}<br><button class="btn small" id="impSave" style="margin-top:8px">Save this list</button> <button class="btn ghost small" id="impCancel" style="margin-top:8px">Cancel</button></div>`:""}
+    <h3>Edit one class</h3><select id="edCls">${allClasses().map(c=>`<option value="${esc(c.id)}" ${c.id===S.edCls?"selected":""}>${esc(c.name)} (${rosterOf(c.id).length})</option>`).join("")}</select>
+    <textarea id="edNames" style="margin-top:8px;min-height:160px" placeholder="One name per line">${esc(rosterOf(S.edCls||(allClasses()[0]||{}).id).join("\n"))}</textarea>
+    <button class="btn small" id="edSave" style="margin-top:8px">Save this class</button></div>`;
 }
 function render(force){
   if(force===true)S.dirty=false;
   renderWho();renderBar();
   if(S.dirty)return;
   let h=renderPick();
-  if(!h){h=tabsHtml();try{h+=S.tab==="overview"?renderOverview():S.tab==="settings"?renderSettings():renderUpload()}catch(err){console.error(err);h+=`<div class="card"><h2>Something went wrong</h2><p class="mute">Please reload the page.</p></div>`}}
+  if(!h){h=tabsHtml();try{h+=S.tab==="overview"?renderOverview():S.tab==="settings"?renderSettings():S.tab==="students"?renderStudents():renderUpload()}catch(err){console.error(err);h+=`<div class="card"><h2>Something went wrong</h2><p class="mute">Please reload the page.</p></div>`}}
   $("#main").innerHTML=h;
 }
-function enter(){
+function enter(){S.perf=null;S._form=null;S.pend={planner:null,event:[]};S.stuCls=null;S.stuOpen=null;
   if(!S.role||needPin()||(S.role!=="coord"&&!S.unit)){render(true);return}
   if(!S.tab)S.tab=S.role==="coord"?"overview":"upload";
   if(S.role!=="coord"&&!S.date)S.date=firstDate(S.role==="head"?isAsm:isTH);
@@ -285,13 +322,13 @@ async function loadPhotos(id){if(S.photos[id])return;S.photos[id]=null;try{S.pho
 
 /* ---------- events ---------- */
 document.addEventListener("click",async e=>{
-  const b=e.target.closest("button,[data-open],img[data-view]");if(!b)return;
+  const b=e.target.closest("button,[data-open],img[data-view],tr[data-stu]");if(!b)return;
   if(b.matches("img[data-view]")){const v=$("#viewer");v.querySelector("img").src=b.src;v.classList.remove("hidden");return}
   const d=b.dataset;
   if(d.role){S.role=d.role;ls.set("ev_role",S.role);S.unit=null;ls.set("ev_unit",null);S.tab=null;S.date=null;enter()}
   else if(d.unit){S.unit=d.unit;ls.set("ev_unit",S.unit);enter()}
   else if(b.id==="switchRole"){S.role=null;S.unit=null;S.tab=null;S.date=null;S.coordOk=false;ls.set("ev_role",null);ls.set("ev_unit",null);unE&&unE();render(true)}
-  else if(d.tab){S.tab=d.tab;S.open=null;S.perf=null;S._form=null;S.pend={planner:null,event:[]};rewatch();render(true)}
+  else if(d.tab){S.tab=d.tab;S.open=null;S.stuOpen=null;S.imp=null;S.perf=null;S._form=null;S.pend={planner:null,event:[]};rewatch();render(true)}
   else if(d.open){S.open=S.open===d.open?null:d.open;render(true);if(S.open)loadPhotos(S.open)}
   else if(b.id==="wPrev"){S.week=add(S.week,-7);S.open=null;rewatch();render(true)}
   else if(b.id==="wNext"){S.week=add(S.week,7);S.open=null;rewatch();render(true)}
@@ -300,14 +337,27 @@ document.addEventListener("click",async e=>{
   else if(b.id==="addPerf"){syncPerf();S.perf.push({name:"",marks:""});S.dirty=false;render();S.dirty=true}
   else if(d.rm){syncPerf();S.perf.splice(+d.rm,1);if(!S.perf.length)S.perf.push({name:"",marks:""});S.dirty=false;render();S.dirty=true}
   else if(d.copy){const en=S.entries.find(x=>x.id===d.copy);if(!en)return;const txt=`${label(en)} – ${nice(en.date)}\n`+(en.performers||[]).filter(p=>p.name).map((p,i)=>`${i+1}. ${p.name}: ${p.marks}${en.maxMarks?"/"+en.maxMarks:""}`).join("\n");try{await navigator.clipboard.writeText(txt);toast("Marks copied")}catch(err){toast("Could not copy")}}
+  else if(d.stu!==undefined&&b.matches("tr")){S.stuOpen=S.stuOpen===d.stu?null:d.stu;render(true)}
+  else if(d.report){const rec=records()[pkey(S.stuCls,d.report)]||[];const cn=(classOf(S.stuCls)||{}).name||"";
+    const th=rec.filter(x=>x.type==="th"),as=rec.filter(x=>x.type==="asm");
+    const txt=`*${d.report}* (${cn}) – ${CONFIG.school}\nTalent Hunt: ${th.length} · Assembly: ${as.length}\n\n`+rec.slice().sort((a,b)=>a.date<b.date?-1:1).map(x=>`${nice(x.date)} – ${x.type==="th"?"Talent Hunt":"Assembly"}${x.topic?" ("+x.topic+")":""}${x.marks!==""&&x.marks!=null?": "+x.marks+(x.max?"/"+x.max:""):""}`).join("\n");
+    try{await navigator.clipboard.writeText(txt);toast("Report copied – paste in WhatsApp")}catch(err){toast("Could not copy")}}
+  else if(b.id==="impSave"){try{await Store.set("ev_config","students",{classes:{...S.roster,...S.imp}});S.imp=null;toast("Student list saved")}catch(err){toast("Could not save")}render(true)}
+  else if(b.id==="impCancel"){S.imp=null;render(true)}
+  else if(b.id==="edSave"){const cls=$("#edCls").value;const list=[...new Set($("#edNames").value.split("\n").map(titleCase).filter(Boolean))];try{await Store.set("ev_config","students",{classes:{...S.roster,[cls]:list}});toast("Saved")}catch(err){toast("Could not save")}S.dirty=false;render(true)}
   else if(b.id==="addHol"){const v=$("#hol").value;if(v&&!S.holidays.includes(v)){await Store.set("ev_config","holidays",{dates:[...S.holidays,v]});toast("Holiday added")}}
   else if(d.delhol){await Store.set("ev_config","holidays",{dates:S.holidays.filter(h=>h!==d.delhol)});toast("Holiday removed")}
 });
 $("#viewer").onclick=()=>$("#viewer").classList.add("hidden");
-function syncPerf(){const f=$("#upF");if(!f||!S.perf)return;const fd=new FormData(f);S.perf=S.perf.map((p,i)=>({name:(fd.get("pn"+i)||"").trim(),marks:fd.get("pm"+i)??""}));S._form={topic:fd.get("topic"),notes:fd.get("notes"),max:fd.get("max"),status:fd.get("status")}}
+function syncPerf(){const f=$("#upF");if(!f||!S.perf)return;const fd=new FormData(f);S.perf=S.perf.map((p,i)=>{const sv=fd.get("ps"+i);if(sv&&sv!=="__other"){const j=sv.indexOf("|");return{cls:sv.slice(0,j),name:sv.slice(j+1),marks:fd.get("pm"+i)??""}}return{cls:"",name:(fd.get("pn"+i)||"").trim(),marks:fd.get("pm"+i)??""}});S._form={topic:fd.get("topic"),notes:fd.get("notes"),max:fd.get("max"),status:fd.get("status")}}
 document.addEventListener("input",e=>{if(e.target.closest("form")&&e.target.id!=="pin"&&e.target.id!=="hol")S.dirty=true});
 document.addEventListener("change",async e=>{
   const t=e.target;if(t.closest("form"))S.dirty=true;
+  if(t.id==="stuCls"){S.stuCls=t.value;S.stuOpen=null;render(true);return}
+  if(t.id==="stuMonth"){S.stuMonth=t.value;render(true);return}
+  if(t.id==="edCls"){S.edCls=t.value;S.dirty=false;render(true);return}
+  if(t.dataset&&t.dataset.ps!==undefined){const txt=t.parentNode.querySelector("input");if(txt)txt.style.display=t.value==="__other"?"":"none";return}
+  if(t.id==="impFile"&&t.files&&t.files[0]){try{toast("Reading file…");S.imp=await readRoster(t.files[0]);S.dirty=false;render(true)}catch(err){console.error(err);toast("Could not read this Excel file")}return}
   if(t.type==="file"&&t.files&&t.files.length){
     try{toast("Preparing photo…");
       if(t.name==="planner")S.pend.planner=await compress(t.files[0]);
@@ -328,13 +378,23 @@ document.addEventListener("submit",async e=>{
       if(S.pend.event.length){for(let i=0;i<S.pend.event.length;i++)await Store.set("ev_photos",id+"_event_"+i,{entry:id,kind:"event",date:S.date,data:S.pend.event[i]});for(let i=S.pend.event.length;i<(old.photos?old.photos.event||0:0);i++)await Store.del("ev_photos",id+"_event_"+i);photos.event=S.pend.event.length}
       const fm=S._form||{};const by=S.role==="head"?(catOf(S.unit)||{}).head:"Class teacher – "+((classOf(S.unit)||{}).name||"");
       await Store.set("ev_entries",id,{date:S.date,type,unit:S.unit,status:fm.status||"held",topic:(fm.topic||"").trim(),notes:(fm.notes||"").trim(),maxMarks:Number(fm.max)||0,
-        performers:S.perf.filter(p=>p.name).map(p=>({name:p.name,marks:p.marks===""?"":Number(p.marks)})),photos,by,updatedAt:Date.now()});
+        performers:S.perf.filter(p=>p.name).map(p=>({name:p.name,cls:p.cls||(type==="th"?S.unit:""),marks:p.marks===""?"":Number(p.marks)})),photos,by,updatedAt:Date.now()});
       delete S.photos[id];S.pend={planner:null,event:[]};S.perf=null;S._form=null;toast("Uploaded. Thank you!");
     }catch(err){console.error(err);toast(err&&err.code==="quota-exceeded"?"Storage full – tell the coordinator":"Could not save – check internet and try again")}
     render(true);return}
   if(f.id==="setF"){const fd=new FormData(f);const c=cats().map((x,i)=>({id:x.id,name:x.name,head:(fd.get("h"+i)||x.head).trim(),classes:(fd.get("c"+i)||x.classes).trim()}));
     try{await Store.set("ev_config","cats",{list:c});toast("Settings saved")}catch(err){toast("Could not save")}render(true)}
 });
+function loadXLSX(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";sc.onload=()=>res(window.XLSX);sc.onerror=rej;document.head.appendChild(sc)})}
+function sheetClass(n){const u=String(n).trim().toUpperCase();const m=u.match(/^(\d+)/);const name=m?"Class "+(+m[1]):u==="LKG"||u==="UKG"?u:u==="NURSERY"?"Nursery":null;if(!name)return null;const id=slug(name);return allClasses().some(c=>c.id===id)?id:null}
+async function readRoster(file){const X=await loadXLSX();const wb=X.read(await file.arrayBuffer(),{type:"array"});const out={};
+  for(const sn of wb.SheetNames){const cls=sheetClass(sn);if(!cls)continue;const rows=X.utils.sheet_to_json(wb.Sheets[sn],{header:1,blankrows:false});
+    const ppl=rows.filter(r=>typeof r[0]==="string"&&r[0].trim()&&!/NAME OF|FEE DETAILS|^S\.?\s?NO/i.test(r[0])).map(r=>({n:titleCase(r[0]),f:typeof r[1]==="string"?titleCase(r[1]):""}));
+    const cnt={};ppl.forEach(p=>cnt[p.n]=(cnt[p.n]||0)+1);
+    const list=ppl.map(p=>cnt[p.n]>1&&p.f?`${p.n} (${p.f})`:p.n);
+    if(list.length)out[cls]=[...new Set(list)]}
+  if(!Object.keys(out).length)throw new Error("no classes");return out}
+Store.watchDoc("ev_config","students",v=>{S.roster=v&&v.classes&&typeof v.classes==="object"?v.classes:{};render()});
 Store.watchDoc("ev_config","cats",v=>{S.cats=v&&v.list;render()});
 Store.watchDoc("ev_config","holidays",v=>{S.holidays=v&&Array.isArray(v.dates)?v.dates:[];render()});
 enter();

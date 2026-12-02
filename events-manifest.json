@@ -3,7 +3,7 @@
  "short_name": "YP Events",
  "id": "./events.html",
  "start_url": "./events.html",
- "scope": "./",
+ "scope": "./events.html",
  "display": "standalone",
  "background_color": "#f2f6f6",
  "theme_color": "#0e5f63",

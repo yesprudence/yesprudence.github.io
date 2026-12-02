@@ -2,7 +2,7 @@
  "name": "YES PRUDENCE",
  "short_name": "YES PRUDENCE",
  "start_url": "./index.html",
- "scope": "./",
+ "scope": "./index.html",
  "display": "standalone",
  "background_color": "#f4f6fb",
  "theme_color": "#2342a6",
