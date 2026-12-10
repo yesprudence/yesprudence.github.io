@@ -10,6 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f6f6,#0d1617);--paper:light-dark(#fff,#152325);--ink:light-dark(#142425,#e6f0f0);--mute:light-dark(#5a6d6f,#93a9ab);--line:light-dark(#dde7e7,#243638);--teal:#0e5f63;--tl:light-dark(#0e5f63,#6fd0d3);--ok:light-dark(#1d7f4b,#56d18e);--okbg:light-dark(#e2f4ea,#173326);--no:light-dark(#b23a2a,#ff8a78);--gold:light-dark(#fff4d6,#3a3014)}
 *{box-sizing:border-box;min-width:0}
@@ -86,9 +88,9 @@ function draw(){
  if(document.activeElement&&document.activeElement.matches("td input")){T.pend=true;return}T.pend=false;
  $("#tabs").innerHTML=[["exam","Monthly exam"],["pts","Points"],["rank","Tutee of the Month"],["fa","FA1–FA6"],["stu","Students"]].map(([k,l])=>`<button class="chip ${T.tab===k?"on":""}" data-tab="${k}">${l}</button>`).join("");
  const v=$("#view");
- if(T.tab==="exam")v.innerHTML=`<p class="mute">Each subject out of 10. Marks save as you type.</p>`+grid(T.m.exam||{},10,"data-k=exam");
- if(T.tab==="fa")v.innerHTML=`<div class="chips">${[1,2,3,4,5,6].map(i=>`<button class="chip ${T.fa==="FA"+i?"on":""}" data-fa="FA${i}">FA${i}</button>`).join("")}</div><p class="mute">Each subject out of 5. Not counted for Tutee of the Month.</p>`+grid(T.f.marks||{},5,"data-k=fa");
- if(T.tab==="pts"){const ns=names();if(!T.stu||!ns.includes(T.stu)){v.innerHTML=`<div class="card"><h2>Choose a student</h2>${ns.map(n=>{const r=rank().find(x=>x.n===n);return`<div class="st" data-stu="${esc(n)}"><span>${esc(n)}</span><span>${r.mi?`<span class="neg">−${r.mi}</span> `:""}${r.pl?`<span class="pos">+${r.pl}</span>`:""}</span></div>`}).join("")||"No students yet."}</div>`}
+ if(T.tab==="exam")v.innerHTML=`<p class="mute">Each subject out of 10. Marks save as you type.</p>`+grid(T.m.exam||{},10,"data-k=exam")+`<div class="row" style="margin-bottom:14px"><button class="btn" data-pdf="exam">PDF of mark list</button></div>`;
+ if(T.tab==="fa")v.innerHTML=`<div class="chips">${[1,2,3,4,5,6].map(i=>`<button class="chip ${T.fa==="FA"+i?"on":""}" data-fa="FA${i}">FA${i}</button>`).join("")}</div><p class="mute">Each subject out of 5. Not counted for Tutee of the Month.</p>`+grid(T.f.marks||{},5,"data-k=fa")+`<div class="row" style="margin-bottom:14px"><button class="btn" data-pdf="fa">PDF of ${T.fa} marks</button></div>`;
+ if(T.tab==="pts"){const ns=names();if(!T.stu||!ns.includes(T.stu)){v.innerHTML=`<div class="card"><h2>Choose a student</h2>${ns.map(n=>{const r=rank().find(x=>x.n===n);return`<div class="st" data-stu="${esc(n)}"><span>${esc(n)}</span><span>${r.mi?`<span class="neg">−${r.mi}</span> `:""}${r.pl?`<span class="pos">+${r.pl}</span>`:""}</span></div>`}).join("")||"No students yet."}</div><div class="row" style="margin-bottom:14px"><button class="btn" data-pdf="pts">PDF of minus / plus points</button></div>`}
   else{const p=(T.m.pts||{})[T.stu]||{};v.innerHTML=`<div class="card"><button class="btn g" data-back>Back to list</button><h2 style="margin-top:12px">${esc(T.stu)}</h2><p class="mute">Counts for this month.</p>${PT.map(([k,l,val])=>`<div class="cnt"><span>${l} <span class="${val<0?"neg":"pos"}">(${val>0?"+":""}${val})</span></span><button class="btn g" data-pt="${k}" data-d="-1">−</button><b>${+p[k]||0}</b><button class="btn" data-pt="${k}" data-d="1">+</button></div>`).join("")}</div>`}}
  if(T.tab==="rank"){const r=rank(),top=r.find(x=>x.has),best=top?top.fin:null,sb=subs(),win=x=>x.has&&x.fin===best;
   const x=T.det&&r.find(y=>y.n===T.det);
@@ -99,8 +101,35 @@ function draw(){
    <tr><th>Academic points</th><th class="n">${x.a} / 20</th></tr>
    ${PT.map(([k,l,val])=>{const c=+x.p[k]||0;return`<tr><td>${l} (${val>0?"+":""}${val})</td><td class="n ${c?(val<0?"neg":"pos"):""}">${c}${c?` → ${val>0?"+":"−"}${c*Math.abs(val)}`:""}</td></tr>`}).join("")}
    <tr class="${win(x)?"win":""}"><td>Final points</td><td class="n">${x.fin}</td></tr></tbody></table></div>`}
-  else v.innerHTML=`<p class="mute">Tap a name to see the full breakdown.</p><div class="card scroll"><table><thead><tr><th>#</th><th>Student</th><th class="n">Marks</th><th class="n">%</th><th class="n">Academic</th>${PT.map(([k,,val])=>`<th class="n">${SH[k]} (${val>0?"+":""}${val})</th>`).join("")}<th class="n">Points</th></tr></thead><tbody>${r.map((x,i)=>`<tr class="${win(x)?"win":""}" data-det="${esc(x.n)}" style="cursor:pointer"><td>${i+1}</td><td>${esc(x.n)}${win(x)?" 🏆":""}</td><td class="n">${x.tot}/${x.max}</td><td class="n">${x.has?x.pct+"%":"–"}</td><td class="n">${x.a}</td>${PT.map(([k,,val])=>{const c=+x.p[k]||0;return`<td class="n ${c?(val<0?"neg":"pos"):""}">${c}</td>`}).join("")}<td class="n"><b>${x.fin}</b></td></tr>`).join("")}</tbody></table></div><button class="btn" data-copy>Copy for WhatsApp</button>`}
+  else v.innerHTML=`<p class="mute">Tap a name to see the full breakdown.</p><div class="card scroll"><table><thead><tr><th>#</th><th>Student</th><th class="n">Marks</th><th class="n">%</th><th class="n">Academic</th>${PT.map(([k,,val])=>`<th class="n">${SH[k]} (${val>0?"+":""}${val})</th>`).join("")}<th class="n">Points</th></tr></thead><tbody>${r.map((x,i)=>`<tr class="${win(x)?"win":""}" data-det="${esc(x.n)}" style="cursor:pointer"><td>${i+1}</td><td>${esc(x.n)}${win(x)?" 🏆":""}</td><td class="n">${x.tot}/${x.max}</td><td class="n">${x.has?x.pct+"%":"–"}</td><td class="n">${x.a}</td>${PT.map(([k,,val])=>{const c=+x.p[k]||0;return`<td class="n ${c?(val<0?"neg":"pos"):""}">${c}</td>`}).join("")}<td class="n"><b>${x.fin}</b></td></tr>`).join("")}</tbody></table></div><div class="row"><button class="btn" data-pdf="rank">PDF for WhatsApp / Print</button><button class="btn g" data-copy>Copy as text</button></div>`}
  if(T.tab==="stu")v.innerHTML=`<div class="card"><h2>Students of ${esc(cl()[1])}</h2><p class="mute">One name per line. Changing a name starts a fresh record for that student.</p><textarea id="ta">${esc((T.list||NAMES[T.cls]||[]).join("\n"))}</textarea><div class="row" style="margin-top:8px"><button class="btn" data-savestu>Save list</button></div></div>`}
+async function pdf(kind){
+ if(!window.jspdf){toast("PDF tool not loaded. Check internet and reload.");return}
+ const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"}),W=297;
+ const r=rank(),sb=subs(),top=r.find(x=>x.has),best=top?top.fin:null,win=x=>x.has&&x.fin===best,c=cl()[1];
+ const mn=new Date(T.mon+"-01").toLocaleDateString("en-IN",{month:"long",year:"numeric"}),ns=names(),pt=x=>PT.map(([k])=>+x.p[k]||0);
+ let title,line="",head,body,note="",hi=()=>false,rows=r;
+ if(kind==="rank"){title=`Tutee of the Month - ${c} - ${mn}`;line=`Tutee of the Month: ${r.filter(win).map(x=>x.n).join(", ")||"-"}${top?`  (${best} points)`:""}`;
+  head=["#","Student",...sb,"Total","%","Academic",...PT.map(([k,,v])=>`${SH[k]} (${v>0?"+":""}${v})`),"Final"];
+  body=r.map((x,i)=>[i+1,x.n,...sb.map(s=>x.e[s]??"-"),`${x.tot}/${x.max}`,x.has?x.pct+"%":"-",x.a,...pt(x),x.fin]);hi=i=>win(r[i]);
+  note="Academic points: monthly exam % out of 20 (96-100 = 20, 91-95 = 19 ... 31-35 = 7, 30 and below = 0). Final = Academic - minus points + plus points."}
+ if(kind==="exam"){title=`Monthly Exam Mark List - ${c} - ${mn}`;head=["#","Student",...sb.map(s=>s+" (10)"),"Total","%"];
+  rows=r.slice().sort((a,b)=>ns.indexOf(a.n)-ns.indexOf(b.n));body=rows.map((x,i)=>[i+1,x.n,...sb.map(s=>x.e[s]??"-"),`${x.tot}/${x.max}`,x.has?x.pct+"%":"-"])}
+ if(kind==="fa"){title=`${T.fa} Mark List - ${c}`;const m=T.f.marks||{};head=["#","Student",...sb.map(s=>s+" (5)"),"Total"];
+  body=ns.map((n,i)=>{const e=m[n]||{};return[i+1,n,...sb.map(s=>e[s]??"-"),`${sb.reduce((a,s)=>a+(+e[s]||0),0)}/${sb.length*5}`]})}
+ if(kind==="pts"){title=`Minus / Plus Points - ${c} - ${mn}`;head=["#","Student",...PT.map(([,l,v])=>`${l} (${v>0?"+":""}${v})`),"Minus","Plus","Net"];
+  body=ns.map((n,i)=>{const x=r.find(y=>y.n===n);return[i+1,n,...pt(x),x.mi?"-"+x.mi:0,x.pl?"+"+x.pl:0,x.pl-x.mi]})}
+ doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("YASEEN ENGLISH SCHOOL LORAN",W/2,13,{align:"center"});
+ doc.setFontSize(12);doc.text(title,W/2,20,{align:"center"});if(line){doc.setFontSize(11);doc.text(line,10,28)}
+ doc.autoTable({head:[head],body,startY:line?32:26,margin:{left:8,right:8},theme:"grid",
+  styles:{fontSize:head.length>16?7:9,cellPadding:1.4,halign:"center",valign:"middle",lineColor:[180,195,195],lineWidth:.2},
+  headStyles:{fillColor:[14,95,99],textColor:255,fontSize:head.length>16?6.5:8},columnStyles:{0:{cellWidth:8},1:{halign:"left",cellWidth:42}},
+  didParseCell:x=>{if(x.section==="body"&&hi(x.row.index)){x.cell.styles.fillColor=[255,236,179];x.cell.styles.fontStyle="bold"}}});
+ let y=doc.lastAutoTable.finalY+7;if(y>178){doc.addPage();y=20}
+ doc.setFont("helvetica","normal");if(note){doc.setFontSize(8);doc.text(note,8,y)}
+ doc.setFontSize(10);doc.line(20,y+20,80,y+20);doc.text("Class Teacher",50,y+25,{align:"center"});doc.line(W-80,y+20,W-20,y+20);doc.text("Academic Coordinator",W-50,y+25,{align:"center"});
+ const name=`${title.replace(/[^A-Za-z0-9]+/g,"_")}.pdf`,file=new File([doc.output("blob")],name,{type:"application/pdf"});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name})}catch(e){}}else{doc.save(name);toast("PDF downloaded")}}
 document.addEventListener("click",e=>{const b=e.target.closest("button,.st,tr[data-det]");if(!b)return;const d=b.dataset;
  if(d.tab){T.tab=d.tab;T.stu=null;T.det=null;draw()}
  if(d.fa){T.fa=d.fa;watch();draw()}
@@ -109,6 +138,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button,.st,tr[da
  if(d.back!==undefined){T.stu=null;draw()}
  if(d.pt){const c=Math.max(0,(+(((T.m.pts||{})[T.stu]||{})[d.pt])||0)+(+d.d));mref().set({pts:{[T.stu]:{[d.pt]:c}}},{merge:true}).catch(err)}
  if(d.savestu!==undefined){const ns=$("#ta").value.split("\n").map(s=>s.trim()).filter(Boolean);db.collection("mk_students").doc(T.cls).set({names:ns}).then(()=>toast("List saved"),err)}
+ if(d.pdf)pdf(d.pdf);
  if(d.copy!==undefined){const r=rank().filter(x=>x.has),best=r.length?r[0].fin:null;const t=`*Tutee of the Month – ${cl()[1]} – ${new Date(T.mon+"-01").toLocaleDateString("en-IN",{month:"long",year:"numeric"})}*\n\n`+r.map((x,i)=>{const m=PT.filter(([k])=>+x.p[k]).map(([k,l,val])=>`${l} ${val>0?"+":"−"}${(+x.p[k])*Math.abs(val)}`);return`${x.fin===best?"🏆 ":""}${i+1}. ${x.n} – *${x.fin} pts*\n   Marks ${x.tot}/${x.max} (${x.pct}%) → ${x.a} academic\n   ${m.length?m.join(", "):"No minus"}`}).join("\n\n");navigator.clipboard.writeText(t).then(()=>toast("Copied"),()=>toast("Copy failed"))}});
 document.addEventListener("change",e=>{const i=e.target;if(!i.matches("td input"))return;const d=i.dataset,raw=i.value.trim(),n=+raw;
  if(raw&&(isNaN(n)||n<0||n>+d.max)){toast(`Enter 0 to ${d.max}`);i.value="";return}
